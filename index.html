@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#6CB000">
-<title>田間巡查 v0.6.1</title>
+<title>田間巡查 v0.7</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -795,6 +795,24 @@ textarea{width:100%;font:inherit;font-size:15px;border:1.5px solid var(--line);b
 #camShot:active{background:#fff}
 #camShot.busy{opacity:.5}
 #camDone{min-width:72px;height:48px;border:0;border-radius:24px;background:var(--g);color:#fff;font-size:17px;font-weight:700}
+#cam{touch-action:none}
+#camZoom{position:absolute;left:0;right:0;bottom:calc(128px + env(safe-area-inset-bottom));display:flex;justify-content:center;align-items:center;gap:8px}
+#camZoom button{min-width:46px;height:36px;border-radius:18px;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:14px;font-weight:700}
+#camZoom button.on{background:#fff;color:#000}
+#camZoom span{color:#fff;font-size:13px;background:rgba(0,0,0,.45);padding:3px 8px;border-radius:10px}
+#camFlip{position:absolute;right:14px;top:calc(52px + env(safe-area-inset-top));height:40px;padding:0 14px;border-radius:20px;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:14px;font-weight:700}
+#adjCross{position:fixed;z-index:950;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;display:none}
+#adjCross:before,#adjCross:after{content:"";position:absolute;background:#E53935;box-shadow:0 0 0 1px #fff}
+#adjCross:before{left:21px;top:0;width:2px;height:44px}
+#adjCross:after{top:21px;left:0;height:2px;width:44px}
+#adjBar{position:fixed;z-index:1100;left:0;right:0;bottom:0;background:#fff;padding:12px 12px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -2px 8px rgba(0,0,0,.2);display:none}
+#adjBar p{margin:0 0 8px;font-size:14.5px;line-height:1.5}
+#adjBar .row{display:flex;gap:8px}
+#adjBar .btn{height:46px;font-size:16px}
+body.adj #adjCross,body.adj #adjBar{display:block}
+body.adj .bottombar,body.adj #progress{display:none}
+#adjChip{position:fixed;z-index:900;left:10px;top:calc(124px + env(safe-area-inset-top));background:#FFF3E0;color:#8A4B00;border:1.5px solid #FB8C00;border-radius:16px;padding:5px 10px;font-size:13.5px;font-weight:600;display:none}
+#adjChip.on{display:block}
 #camFlash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
 #camFlash.on{opacity:.7;transition:none}
 .toast{position:fixed;z-index:1500;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
@@ -820,6 +838,12 @@ textarea{width:100%;font:inherit;font-size:15px;border:1.5px solid var(--line);b
 <button class="fab" id="fabBatch" aria-label="分批隱藏">批次</button>
 <label class="chk"><input type="checkbox" id="chkLbl" checked>顯示地段地號</label>
 <div id="progress"></div>
+<div id="adjCross"></div>
+<div id="adjChip"></div>
+<div id="adjBar">
+  <p id="adjTip"></p>
+  <div class="row"><button class="btn sec" id="adjCancel">取消</button><button class="btn sec" id="adjReset">清除調整</button><button class="btn" id="adjOk">確定</button></div>
+</div>
 
 <div class="bottombar">
   <button id="btnRoute">巡查清單</button>
@@ -894,6 +918,8 @@ textarea{width:100%;font:inherit;font-size:15px;border:1.5px solid var(--line);b
   <video id="camV" autoplay playsinline muted></video>
   <div class="top"><b id="camTitle"></b><span id="camCount"></span></div>
   <div id="camFlash"></div>
+  <button id="camFlip">切換前／後鏡頭</button>
+  <div id="camZoom"></div>
   <div class="bar"><div id="camLast"></div><button id="camShot" aria-label="快門"></button><button id="camDone">完成</button></div>
 </div>
 <div id="busy"><div id="busyTxt">處理中…</div></div>
@@ -912,7 +938,7 @@ textarea{width:100%;font:inherit;font-size:15px;border:1.5px solid var(--line);b
 </script>
 <script>
 "use strict";
-const VER = "田間巡查 v0.6.1";
+const VER = "田間巡查 v0.7";
 const POND_URL = "https://scene.moa.gov.tw/portal/sharing/servers/d33f8ec3700c4a2cb520e1911cd59fa6/rest/services/Farm/FishPond/MapServer";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -1083,19 +1109,75 @@ function updateProgress() {
 
 /* ---------- GPS ---------- */
 let follow = false, meDot = null, meAcc = null;
+// 定位手動校正：GPS 漂移時不得已才用（使用者已確認人在附近）。me＝GPS 原始值 meRaw＋偏移（最多 20 公尺），
+// 紀錄與匯出只存調整後的位置、不另加註記。偏移只在本次開啟有效，畫面上的橘色標籤提醒換地點時清除。
+const ADJ_MAX = 20;
+let meRaw = null, adjOff = null, rawDot = null, rawLine = null;   // adjOff：{n, e} 公尺（北、東）
+const mPerLat = 111320, mPerLng = (lat) => 111320 * Math.cos((lat * Math.PI) / 180);
+function applyAdj() {
+  if (!meRaw) return;
+  const n = adjOff ? adjOff.n : 0, e = adjOff ? adjOff.e : 0;
+  me = Object.assign({}, meRaw, { lat: meRaw.lat + n / mPerLat, lng: meRaw.lng + e / mPerLng(meRaw.lat), adj: adjOff ? Math.round(Math.hypot(n, e)) : 0 });
+  const ll = [me.lat, me.lng];
+  if (!meDot) {
+    meAcc = L.circle(ll, { radius: me.acc, color: "#1A73E8", weight: 1, fillColor: "#1A73E8", fillOpacity: 0.12, interactive: false }).addTo(meLayer);
+    meDot = L.circleMarker(ll, { radius: 8, color: "#fff", weight: 3, fillColor: "#1A73E8", fillOpacity: 1, interactive: false }).addTo(meLayer);
+  } else { meDot.setLatLng(ll); meAcc.setLatLng(ll).setRadius(me.acc); }
+  if (rawDot) { meLayer.removeLayer(rawDot); meLayer.removeLayer(rawLine); rawDot = rawLine = null; }
+  if (me.adj) {
+    rawLine = L.polyline([[meRaw.lat, meRaw.lng], ll], { color: "#FB8C00", weight: 2, dashArray: "4 4", interactive: false }).addTo(meLayer);
+    rawDot = L.circleMarker([meRaw.lat, meRaw.lng], { radius: 6, color: "#FB8C00", weight: 2, fill: false, interactive: false }).addTo(meLayer);
+  }
+  $("adjChip").textContent = "定位已手動調整 " + me.adj + " 公尺　✕";
+  $("adjChip").classList.toggle("on", !!me.adj);
+}
 function startGPS() {
   if (!navigator.geolocation) { toast("此瀏覽器不支援定位"); return; }
   navigator.geolocation.watchPosition((pos) => {
-    me = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: Math.round(pos.coords.accuracy), at: Date.now() };
-    const ll = [me.lat, me.lng];
-    if (!meDot) {
-      meAcc = L.circle(ll, { radius: me.acc, color: "#1A73E8", weight: 1, fillColor: "#1A73E8", fillOpacity: 0.12, interactive: false }).addTo(meLayer);
-      meDot = L.circleMarker(ll, { radius: 8, color: "#fff", weight: 3, fillColor: "#1A73E8", fillOpacity: 1, interactive: false }).addTo(meLayer);
-    } else { meDot.setLatLng(ll); meAcc.setLatLng(ll).setRadius(me.acc); }
-    if (follow) map.panTo(ll);
+    meRaw = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: Math.round(pos.coords.accuracy), at: Date.now() };
+    applyAdj();
+    if (follow) map.panTo([me.lat, me.lng]);
     drawRoute();
   }, (e) => toast("定位失敗：" + e.message), { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
 }
+let adjRing = null;
+function adjOffsetTo(c) {             // 地圖中心相對原始座標的偏移（公尺），超過 20 公尺就縮到 20
+  let n = (c.lat - meRaw.lat) * mPerLat, e = (c.lng - meRaw.lng) * mPerLng(meRaw.lat);
+  const d = Math.hypot(n, e);
+  if (d > ADJ_MAX) { n *= ADJ_MAX / d; e *= ADJ_MAX / d; }
+  return { n, e, d };
+}
+function adjTip() {
+  const o = adjOffsetTo(map.getCenter());
+  $("adjTip").innerHTML = "拖動地圖，讓紅色十字對準<b>你實際站的位置</b>（橘色虛線圈＝GPS 原始位置周圍 20 公尺）。<br>目前調整："
+    + (o.d > ADJ_MAX ? '<b style="color:#C62828">超過 20 公尺，會限制在 20 公尺</b>' : "<b>" + Math.round(o.d) + " 公尺</b>");
+}
+function startAdj() {
+  if (!meRaw) { toast("尚未取得定位，無法校正"); return; }
+  closeSheet();
+  follow = false; $("fabLoc").classList.remove("on");
+  adjRing = L.circle([meRaw.lat, meRaw.lng], { radius: ADJ_MAX, color: "#FB8C00", weight: 2, dashArray: "6 6", fill: false, interactive: false }).addTo(map);
+  map.setView([me.lat, me.lng], Math.max(map.getZoom(), 19), { animate: false });
+  document.body.classList.add("adj");
+  // 地圖在標題列下方，中心不在螢幕正中央；十字要放在地圖中心，才會和 map.getCenter() 一致
+  const m = map.getContainer().getBoundingClientRect();
+  $("adjCross").style.left = m.left + m.width / 2 + "px"; $("adjCross").style.top = m.top + m.height / 2 + "px";
+  map.on("move", adjTip); adjTip();
+}
+function endAdj() {
+  document.body.classList.remove("adj");
+  map.off("move", adjTip);
+  if (adjRing) { map.removeLayer(adjRing); adjRing = null; }
+}
+$("adjCancel").onclick = endAdj;
+$("adjReset").onclick = () => { adjOff = null; applyAdj(); drawRoute(); endAdj(); toast("已清除定位調整，回到 GPS 原始位置"); };
+$("adjOk").onclick = () => {
+  const o = adjOffsetTo(map.getCenter());
+  adjOff = Math.round(o.d) ? { n: o.n, e: o.e } : null;
+  applyAdj(); drawRoute(); endAdj();
+  toast(adjOff ? "定位已調整 " + me.adj + " 公尺。移動到別處時請按上方橘色標籤清除" : "沒有調整");
+};
+$("adjChip").onclick = () => { if (confirm("清除定位調整，回到 GPS 原始位置？")) $("adjReset").onclick(); };
 $("fabLoc").onclick = () => {
   if (!me) { toast("尚未取得定位，請確認已允許定位權限"); return; }
   follow = !follow;
@@ -1191,7 +1273,7 @@ async function openSheet(id) {
     + (p.msg ? '<div class="fix">' + esc(p.msg) + "</div>" : "")
     + (batchOf[id] ? '<div class="sub">第 ' + batchOf[id].n + " 批" + (batchOf[id].hidden ? "（地圖上已隱藏）" : "") + "</div>" : "")
     + '<div class="stat">' + (st.visited ? "<b>已巡查</b>　" + fmtTime(st.at) + (st.lat ? "　" + esc(where(p, st)) : "") : "尚未巡查")
-    + (me ? '<br><span style="color:var(--ink2);font-size:14px">目前：' + esc(where(p, me) || "無座標") + "（定位誤差 ±" + me.acc + " 公尺）</span>" : "") + "</div>"
+    + (me ? '<br><span style="color:var(--ink2);font-size:14px">目前：' + esc(where(p, me) || "無座標") + "（定位誤差 ±" + me.acc + " 公尺" + (me.adj ? "，已手動調整 " + me.adj + " 公尺" : "") + '）</span> <a href="#" id="sAdj" style="font-size:14px;color:#B35C00">定位不準？校正</a>' : "") + "</div>"
     + '<div class="row"><button class="btn" id="sCam">拍照</button><button class="btn sec" id="sPick">從相簿選</button></div>'
     + '<div class="row"><button class="btn ' + (st.visited ? "sec" : "") + '" id="sDone">' + (st.visited ? "取消已巡查" : "標記已巡查") + "</button>"
     + '<button class="btn sec" id="sNav">導航到這裡</button></div>'
@@ -1212,6 +1294,7 @@ async function openSheet(id) {
   $("sPick").onclick = () => $("fPick").click();
   $("sDone").onclick = () => toggleDone(id);
   $("sNav").onclick = () => navTo(p);
+  if ($("sAdj")) $("sAdj").onclick = (e) => { e.preventDefault(); startAdj(); };
   if ($("sNext")) $("sNext").onclick = () => { setNext(id); openSheet(id); toast("已設為下一站"); };
   $("sNote").onchange = (e) => saveState(id, { note: e.target.value });
   $("sheet").classList.add("on");
@@ -1308,34 +1391,95 @@ const CAM_HELP = {
   NotFoundError: "找不到可用的相機。",
   SecurityError: "瀏覽器不允許這個頁面使用相機。請用 Chrome 開啟 https://shan7231513.github.io/patrol/",
 };
-async function getCamStream() {
+async function getCamStream(facing) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     const e = new Error("此瀏覽器不支援網頁相機"); e.name = "SecurityError"; throw e;
   }
   try {
-    return await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
+    // zoom: true 讓 Chrome 開放鏡頭的光學／感光元件縮放能力
+    return await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 3840 }, height: { ideal: 2160 }, zoom: true } });
   } catch (e) {
-    if (e.name === "NotAllowedError" || e.name === "SecurityError") throw e;
-    // 部分手機不接受高解析度的要求，改用最基本的條件再試一次
-    return await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "environment" } });
+    if (e.name === "SecurityError") throw e;
+    // 部分手機不接受高解析度的要求，或拒絕了縮放（移動相機）權限，改用最基本的條件再試一次
+    return await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing } });
   }
 }
 async function openCam(id) {
   let stream;
   try {
-    stream = await getCamStream();
+    stream = await getCamStream("environment");
   } catch (e) {
     alert("無法開啟相機（" + e.name + "：" + e.message + "）\n\n" + (CAM_HELP[e.name] || "請關掉巡查網頁重新開啟後再試。") + "\n\n暫時可以用手機相機拍照，再按「從相簿選」加入。");
     return;
   }
-  cam = { pid: id, stream, n: 0, pending: 0, queue: Promise.resolve(), wake: null };
-  $("camV").srcObject = stream;
+  cam = { pid: id, stream, n: 0, pending: 0, queue: Promise.resolve(), wake: null, facing: "environment", zoom: 1, zcap: null };
+  camSetStream(stream);
   $("camLast").style.backgroundImage = "";
   $("camTitle").textContent = label(byId[id]);
   camUI();
   $("cam").classList.add("on");
   try { cam.wake = await navigator.wakeLock.request("screen"); } catch (e) {}
 }
+/* 縮放：鏡頭支援就用光學／感光元件縮放（畫面本身就放大，存檔不用另外裁）；
+   不支援就用數位縮放（預覽用 CSS 放大，存檔時裁中間同樣的範圍）。前鏡頭預覽左右鏡像，存檔不鏡像。 */
+const DIGI_MAX = 4;
+function camSetStream(stream) {
+  cam.stream = stream;
+  const tr = stream.getVideoTracks()[0];
+  const zc = tr && tr.getCapabilities ? tr.getCapabilities().zoom : null;
+  cam.zcap = zc && zc.max > zc.min ? zc : null;
+  $("camV").srcObject = stream;
+  cam.zoom = cam.zcap ? Math.max(cam.zcap.min, Math.min(1, cam.zcap.max)) : 1;
+  camZoomTo(cam.zoom);
+}
+function camZoomRange() { return cam.zcap ? [cam.zcap.min, cam.zcap.max] : [1, DIGI_MAX]; }
+let zoomBusy = false, zoomWant = null;
+function camZoomTo(z) {
+  if (!cam) return;
+  const [lo, hi] = camZoomRange();
+  cam.zoom = Math.max(lo, Math.min(hi, z));
+  const s = cam.zcap ? 1 : cam.zoom, mx = cam.facing === "user" ? -1 : 1;
+  $("camV").style.transform = "scale(" + mx * s + "," + s + ")";
+  if (cam.zcap) {                     // 連續捏合時只送最新的值，避免塞車
+    zoomWant = cam.zoom;
+    if (!zoomBusy) (async () => {
+      zoomBusy = true;
+      while (zoomWant !== null) { const v = zoomWant; zoomWant = null; try { await cam.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: v }] }); } catch (e) {} }
+      zoomBusy = false;
+    })();
+  }
+  const [a, b] = camZoomRange();
+  const steps = [1, 2, 4, 8].filter((x) => x >= a && x <= b);
+  if (a < 1) steps.unshift(a);
+  $("camZoom").innerHTML = steps.map((x) => '<button data-z="' + x + '" class="' + (Math.abs(x - cam.zoom) < 0.05 ? "on" : "") + '">' + (+x.toFixed(1)) + "×</button>").join("")
+    + "<span>" + (cam.zcap ? "光學" : "數位") + " " + cam.zoom.toFixed(1) + "×</span>";
+}
+$("camZoom").onclick = (e) => { const z = e.target.dataset.z; if (z) camZoomTo(Number(z)); };
+let pinch = null;
+$("cam").addEventListener("touchstart", (e) => {
+  if (cam && e.touches.length === 2) pinch = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), z: cam.zoom };
+}, { passive: true });
+$("cam").addEventListener("touchmove", (e) => {
+  if (!pinch || e.touches.length !== 2) return;
+  const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  camZoomTo(pinch.z * d / pinch.d);
+}, { passive: true });
+$("cam").addEventListener("touchend", (e) => { if (e.touches.length < 2) pinch = null; });
+$("camFlip").onclick = async () => {
+  if (!cam || $("camFlip").disabled) return;
+  const want = cam.facing === "user" ? "environment" : "user";
+  $("camFlip").disabled = true;
+  cam.stream.getTracks().forEach((tr) => tr.stop());   // 多數手機不能同時開兩顆鏡頭，先關再開
+  let s = null;
+  try { s = await getCamStream(want); cam.facing = want; }
+  catch (e) {
+    toast("無法切換到" + (want === "user" ? "前" : "後") + "鏡頭（" + e.name + "）", 4000);
+    try { s = await getCamStream(cam.facing); } catch (e2) { $("camFlip").disabled = false; closeCam(); return; }
+  }
+  if (!cam) { s.getTracks().forEach((tr) => tr.stop()); return; }
+  camSetStream(s);
+  $("camFlip").disabled = false;
+};
 function camUI() {
   if (!cam) return;
   $("camCount").textContent = "已存 " + cam.n + " 張" + (cam.pending ? "（處理中 " + cam.pending + "）" : "");
@@ -1347,10 +1491,13 @@ $("camShot").onclick = () => {
   if (!v.videoWidth) { toast("相機還沒準備好"); return; }
   if (cam.pending >= CAM_QUEUE) { toast("照片處理中，請稍候"); return; }
   // 按下當下就擷取畫面，之後的壓縮與存檔排隊進行，不擋下一張
-  const k = Math.min(1, CAM_LONG / Math.max(v.videoWidth, v.videoHeight));
+  // 數位縮放時只取畫面中間 1/zoom 的範圍，和預覽看到的一致
+  const dz = cam.zcap ? 1 : cam.zoom;
+  const sw = v.videoWidth / dz, sh = v.videoHeight / dz;
+  const k = Math.min(1, CAM_LONG / Math.max(sw, sh));
   const c = document.createElement("canvas");
-  c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
-  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  c.getContext("2d").drawImage(v, (v.videoWidth - sw) / 2, (v.videoHeight - sh) / 2, sw, sh, 0, 0, c.width, c.height);
   const f = $("camFlash"); f.classList.add("on"); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove("on")));
   if (navigator.vibrate) navigator.vibrate(30);
   const job = { pid: cam.pid, at: Date.now(), pos: me ? Object.assign({}, me) : null };
@@ -1376,6 +1523,7 @@ async function closeCam() {
   cur.stream.getTracks().forEach((tr) => tr.stop());
   if (cur.wake) cur.wake.release().catch(() => {});
   $("camV").srcObject = null;
+  $("camV").style.transform = "";
   $("cam").classList.remove("on");
   $("camDone").disabled = false;
   cam = null;
