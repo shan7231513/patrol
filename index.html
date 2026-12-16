@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#6CB000">
-<title>田間巡查 v0.7</title>
+<title>田間巡查 v0.8</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -700,6 +700,14 @@ header .ib svg{width:26px;height:26px}
 #fabBase{top:calc(124px + env(safe-area-inset-top));font-size:13px;font-weight:700}
 #fabRoute{top:calc(184px + env(safe-area-inset-top))}
 #fabBatch{top:calc(244px + env(safe-area-inset-top));font-size:13px;font-weight:700}
+#fabAdd{top:calc(304px + env(safe-area-inset-top));font-size:26px;font-weight:400;line-height:1}
+#fabAdd.on{background:#FB8C00;color:#fff}
+#addBar{position:fixed;z-index:1100;left:0;right:0;bottom:0;background:#fff;padding:12px 12px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -2px 8px rgba(0,0,0,.2);display:none}
+#addBar p{margin:0 0 8px;font-size:15px;line-height:1.5}
+#addBar .row{display:flex;gap:8px}
+#addBar .btn{height:46px;font-size:16px}
+body.addm #addBar{display:block}
+body.addm .bottombar,body.addm #progress{display:none}
 #progress{cursor:pointer}
 .batch{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
 .batch:first-of-type{border-top:0}
@@ -836,6 +844,11 @@ body.adj .bottombar,body.adj #progress{display:none}
 <button class="fab" id="fabBase" aria-label="切換底圖">航照</button>
 <button class="fab on" id="fabRoute" aria-label="顯示路線"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3a3 3 0 0 0-1 5.8V15a5 5 0 0 0 5 5h4.2A3 3 0 1 0 14.2 18H10a3 3 0 0 1-3-3V8.8A3 3 0 0 0 6 3zm12 0a3 3 0 0 0-3 3c0 2.2 3 6 3 6s3-3.8 3-6a3 3 0 0 0-3-3z"/></svg></button>
 <button class="fab" id="fabBatch" aria-label="分批隱藏">批次</button>
+<button class="fab" id="fabAdd" aria-label="現場新增土地">＋</button>
+<div id="addBar">
+  <p id="addTip"></p>
+  <div class="row"><button class="btn sec" id="addCancel">結束新增</button><button class="btn" id="addOk" disabled>加入巡查</button></div>
+</div>
 <label class="chk"><input type="checkbox" id="chkLbl" checked>顯示地段地號</label>
 <div id="progress"></div>
 <div id="adjCross"></div>
@@ -874,8 +887,8 @@ body.adj .bottombar,body.adj #progress{display:none}
   <div class="bd">
     <div class="card">
       <h4>匯入巡查包</h4>
-      <p>選擇電腦端「巡查準備」產生的 <b>巡查包_*.json</b>。匯入新的巡查包會清除目前的巡查紀錄與照片，請先匯出 PDF。</p>
-      <input type="file" id="fPkg" accept=".json,application/json" hidden>
+      <p>可直接選<b>農務e把抓的耕地匯入檔（.xlsx）</b>，手機會逐筆查詢宗界（需要網路，約每 100 筆 1～3 分鐘，查詢中請不要關閉畫面）；也可以選電腦產生的 <b>巡查包_*.json</b>。匯入新的巡查包會清除目前的巡查紀錄與照片，請先匯出 PDF 或 Excel。</p>
+      <input type="file" id="fPkg" accept=".json,.xlsx,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
       <button class="btn" id="btnImport">選擇巡查包</button>
       <p id="pkgInfo" style="margin:10px 0 0"></p>
     </div>
@@ -906,7 +919,7 @@ body.adj .bottombar,body.adj #progress{display:none}
     </div>
     <div class="card">
       <h4>巡查包產生器（電腦版）</h4>
-      <p>巡查包要在 Windows 電腦上產生（國土測繪中心的地號查詢不接受手機網頁直接查）。下載解壓縮後，把農務e把抓的耕地匯入檔 xlsx 拖曳到「巡查包產生器.exe」上，完成後把產生的巡查包_*.json 傳到手機，在上方「選擇巡查包」匯入。不需要安裝 Python。</p>
+      <p>v0.8 起手機可直接匯入 Excel；電腦版留作備用（例如手機網路很差、或轉接站無法使用時）。下載解壓縮後，把農務e把抓的耕地匯入檔 xlsx 拖曳到「巡查包產生器.exe」上，完成後把產生的巡查包_*.json 傳到手機，在上方「選擇巡查包」匯入。不需要安裝 Python。</p>
       <a class="btn sec" href="https://github.com/shan7231513/patrol/releases/latest/download/patrol-generator.zip" style="display:flex;align-items:center;justify-content:center;text-decoration:none">下載巡查包產生器（約 38 MB）</a>
     </div>
     <div class="card"><h4>版本</h4><p id="verInfo" style="margin:0"></p></div>
@@ -938,7 +951,7 @@ body.adj .bottombar,body.adj #progress{display:none}
 </script>
 <script>
 "use strict";
-const VER = "田間巡查 v0.7";
+const VER = "田間巡查 v0.8";
 const POND_URL = "https://scene.moa.gov.tw/portal/sharing/servers/d33f8ec3700c4a2cb520e1911cd59fa6/rest/services/Farm/FishPond/MapServer";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -1300,7 +1313,7 @@ async function openSheet(id) {
   $("sheet").classList.add("on");
 }
 function closeSheet() { $("sheet").classList.remove("on"); sheetId = null; }
-map.on("click", closeSheet);
+map.on("click", (e) => { if (addMode) addPick(e.latlng); else closeSheet(); });
 $("viewer").onclick = () => $("viewer").classList.remove("on");
 
 async function saveState(id, patch) {
@@ -1678,11 +1691,18 @@ function drawSet() {
 $("btnImport").onclick = () => $("fPkg").click();
 $("fPkg").onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-  let pkg;
-  try { pkg = JSON.parse(await f.text()); } catch (err) { toast("檔案不是有效的 JSON"); return; }
-  if (pkg.type !== "patrol-package" || !Array.isArray(pkg.parcels)) { toast("這不是巡查包檔案"); return; }
   const hasData = Object.keys(ST).length || Object.values(PH).some(Boolean);
-  if (hasData && !confirm("匯入新的巡查包會清除目前的巡查紀錄與照片（" + Object.values(PH).reduce((a, b) => a + b, 0) + " 張），確定？")) return;
+  const ask = () => !hasData || confirm("匯入新的巡查包會清除目前的巡查紀錄與照片（" + Object.values(PH).reduce((a, b) => a + b, 0) + " 張），確定？");
+  let pkg;
+  if (/\.xlsx$/i.test(f.name)) {
+    if (!ask()) return;
+    try { pkg = await pkgFromXlsx(f); } catch (err) { busy(""); toast("Excel 匯入失敗：" + err.message, 8000); return; }
+    if (!pkg) return;
+  } else {
+    try { pkg = JSON.parse(await f.text()); } catch (err) { toast("檔案不是有效的 JSON"); return; }
+    if (pkg.type !== "patrol-package" || !Array.isArray(pkg.parcels)) { toast("這不是巡查包檔案"); return; }
+    if (!ask()) return;
+  }
   busy("匯入中…");
   await tx("state", "readwrite", (s) => s.clear());
   await tx("photos", "readwrite", (s) => s.clear());
@@ -1914,6 +1934,329 @@ $("btnPdf").onclick = async () => {
     toast("已產生 PDF（" + (blob.size / 1048576).toFixed(1) + " MB）", 4000);
   } catch (e) { toast("PDF 產生失敗：" + e.message, 6000); }
   busy("");
+};
+
+/* ---------- 宗界查詢（手機版，移植自電腦端 巡查準備.py） ----------
+   國土測繪中心宗地查詢只接受官方地圖的 Referer，手機網頁經 Cloudflare 轉接站（Patrol\worker）查；
+   縣市／鄉鎮／地段代碼的 API 允許跨網域，直接查。著色圖轉宗界的演算法與電腦版相同。 */
+const RELAY = "https://patrol-nlsc.goo7231513.workers.dev/";
+const NLSC_API = "https://api.nlsc.gov.tw/other/";
+const MASK_MAX = 900, SIMPLIFY_PX = 1.2;
+const norm = (s) => String(s == null ? "" : s).replace(/\s+/g, "").replace(/台/g, "臺");
+function landno8(raw) {
+  const s = String(raw == null ? "" : raw).trim();
+  if (/^\d{8}$/.test(s)) return s;
+  const m = s.match(/^(\d+)(?:-(\d+))?$/);
+  return m ? m[1].padStart(4, "0") + (m[2] || "0").padStart(4, "0") : null;
+}
+const xmlCache = {};
+function xmlItems(path) {
+  if (!xmlCache[path]) xmlCache[path] = fetch(NLSC_API + path).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); }).then((s) => {
+    const doc = new DOMParser().parseFromString(s, "application/xml");
+    return [...doc.documentElement.children].map((it) => { const o = {}; for (const c of it.children) o[c.tagName] = c.textContent || ""; return o; });
+  }).catch((e) => { delete xmlCache[path]; throw e; });
+  return xmlCache[path];
+}
+async function countyCode(name) { const it = (await xmlItems("ListCounty")).find((x) => norm(x.countyname) === norm(name)); return it ? it.countycode : null; }
+async function townCode(cc, name) { const it = (await xmlItems("ListTown/" + cc)).find((x) => norm(x.townname) === norm(name)); return it ? it.towncode : null; }
+const baseSection = (n) => { const m = n.match(/^(.*?段)/); return m ? m[1] : n; };
+async function sectionCandidates(cc, tc, sectName) {
+  // 原地段排第一；其後是同母段的其他段。耕地資料常把母段地號登成小段（或相反），查不到時依序改查。
+  const secs = (await xmlItems("ListLandSection/" + cc + "/" + tc)).map((x) => [norm(x.sectstr), x.sectcode, x.office]);
+  const want = norm(sectName), base = baseSection(want);
+  return secs.filter((s) => s[0] === want).concat(secs.filter((s) => s[0] !== want && baseSection(s[0]) === base));
+}
+async function relay(q) {
+  // 手機網路不穩，連線失敗或伺服器錯誤時再試兩次
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(RELAY + "?" + new URLSearchParams(q));
+      if (r.ok) return await r.text();
+      if (r.status < 500 || i >= 2) throw new Error("轉接站 HTTP " + r.status);
+    } catch (e) { if (i >= 2 || /HTTP [1-4]/.test(e.message)) throw e; }
+    await sleep(1000 * (i + 1));
+  }
+}
+async function queryParcel(q) {
+  const j = JSON.parse(await relay(Object.assign({ flag: 2 }, q)));
+  return (Array.isArray(j) ? j : [j]).find((it) => it && typeof it === "object" && "cx" in it) || null;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function flatten(x, out = []) { for (const i of x) { if (Array.isArray(i)) flatten(i, out); else if (i && typeof i === "object") out.push(i); } return out; }
+async function queryTints(office, sect, ln, retries = 8) {
+  // 官方宗地著色圖；伺服器非同步產圖，首次常回「影像產置中」，需要重試
+  for (let i = 0; i < retries; i++) {
+    try {
+      let s = await relay({ type: 2, flag: 2, office, sect, landno: ln, alpah: "0.5f", imgflag: 1, callback: "cb" });
+      s = s.slice(s.indexOf("(") + 1, s.lastIndexOf(")"));
+      const pieces = flatten(JSON.parse(s)).filter((p) => p.image);
+      if (pieces.length) return await Promise.all(pieces.map(async (p) => {
+        const im = await new Promise((ok, ng) => { const i2 = new Image(); i2.onload = () => ok(i2); i2.onerror = ng; i2.src = "data:image/png;base64," + p.image; });
+        return [im, [+p.lx, +p.ly, +p.rx, +p.ry]];
+      }));
+    } catch (e) {}
+    await sleep(1500 + i * 500);
+  }
+  return null;
+}
+function tintsToRings(tints) {
+  // 多片著色圖拼成遮罩，沿像素邊界描出外框（含挖空），回傳 [[[lat,lng],…],…]
+  const lx = Math.min(...tints.map(([, b]) => b[0])), ly = Math.min(...tints.map(([, b]) => b[1]));
+  const rx = Math.max(...tints.map(([, b]) => b[2])), ry = Math.max(...tints.map(([, b]) => b[3]));
+  const dpp = Math.min(...tints.map(([im, b]) => (b[2] - b[0]) / im.width));
+  let W = (rx - lx) / dpp, H = (ry - ly) / dpp;
+  const k = Math.min(1, MASK_MAX / Math.max(W, H));
+  W = Math.max(2, Math.round(W * k)); H = Math.max(2, Math.round(H * k));
+  const w = W + 2, h = H + 2, m = new Uint8Array(w * h);      // 外圍多留一格
+  for (const [im, [a, b, c, d]] of tints) {
+    const x0 = Math.round((a - lx) / (rx - lx) * W), x1 = Math.round((c - lx) / (rx - lx) * W);
+    const y0 = Math.round((ry - d) / (ry - ly) * H), y1 = Math.round((ry - b) / (ry - ly) * H);
+    if (x1 <= x0 || y1 <= y0) continue;
+    const cv = document.createElement("canvas"); cv.width = x1 - x0; cv.height = y1 - y0;
+    const g = cv.getContext("2d"); g.imageSmoothingEnabled = false;
+    g.drawImage(im, 0, 0, cv.width, cv.height);
+    const px = g.getImageData(0, 0, cv.width, cv.height).data;
+    for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++)
+      if (px[(y * cv.width + x) * 4 + 3] > 20) m[(y0 + y + 1) * w + (x0 + x + 1)] = 1;
+  }
+  const rings = [];
+  for (const loop of traceLoops(m, w, h)) {
+    const pts = simplifyLoop(loop, SIMPLIFY_PX);
+    if (pts.length < 4 || Math.abs(polyArea(pts)) < 6) continue;
+    rings.push(pts.map(([x, y]) => [+(ry - (y - 1) / H * (ry - ly)).toFixed(7), +(lx + (x - 1) / W * (rx - lx)).toFixed(7)]));
+  }
+  return rings;
+}
+function traceLoops(m, w, h) {
+  // 像素邊界追蹤：每條內外交界邊視為有向邊（內側在左），首尾相接成封閉環
+  const K = w + 1, key = (x, y) => y * K + x, nxt = new Map();
+  const at = (x, y) => m[y * w + x];
+  // 四種邊依序加入（與電腦版相同順序，交叉點的取捨才會一致）
+  for (let y = 0; y < h - 1; y++) for (let x = 0; x < w; x++) if (at(x, y + 1) && !at(x, y)) nxt.set(key(x + 1, y + 1), key(x, y + 1));   // 上緣
+  for (let y = 0; y < h - 1; y++) for (let x = 0; x < w; x++) if (at(x, y) && !at(x, y + 1)) nxt.set(key(x, y + 1), key(x + 1, y + 1));   // 下緣
+  for (let y = 0; y < h; y++) for (let x = 0; x < w - 1; x++) if (at(x + 1, y) && !at(x, y)) nxt.set(key(x + 1, y), key(x + 1, y + 1));   // 左緣
+  for (let y = 0; y < h; y++) for (let x = 0; x < w - 1; x++) if (at(x, y) && !at(x + 1, y)) nxt.set(key(x + 1, y + 1), key(x + 1, y));   // 右緣
+  const loops = [];
+  for (const [start0] of nxt) {
+    if (!nxt.has(start0)) continue;
+    const start = start0; let cur = nxt.get(start); nxt.delete(start);
+    const loop = [start];
+    while (cur !== start && nxt.has(cur)) { loop.push(cur); const n = nxt.get(cur); nxt.delete(cur); cur = n; }
+    if (loop.length > 3) loops.push(loop.map((v) => [v % K, Math.floor(v / K)]));
+  }
+  return loops;
+}
+function polyArea(pts) { let s = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + pts.length - 1) % pts.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; }
+function simplifyLoop(pts, tol) {
+  if (pts.length < 4) return pts;
+  const P2 = pts.concat([pts[0]]), keep = new Uint8Array(P2.length);
+  keep[0] = keep[P2.length - 1] = 1;
+  const stack = [[0, P2.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    if (b <= a + 1) continue;
+    const [px0, py0] = P2[a], sx = P2[b][0] - px0, sy = P2[b][1] - py0, L = Math.hypot(sx, sy);
+    let bi = -1, bd = -1;
+    for (let i = a + 1; i < b; i++) {
+      const rx2 = P2[i][0] - px0, ry2 = P2[i][1] - py0;
+      const d = L ? Math.abs(sx * ry2 - sy * rx2) / L : Math.hypot(rx2, ry2);
+      if (d > bd) { bd = d; bi = i; }
+    }
+    if (bd > tol) { keep[bi] = 1; stack.push([a, bi], [bi, b]); }
+  }
+  return P2.filter((_, i) => keep[i]).slice(0, -1);
+}
+async function resolveRow(row) {
+  // 回傳巡查包的一筆；status：ok（有宗界）／bbox（只有外框）／fail（查不到）。成功的結果存在 kv，重匯時直接用
+  const out = { id: row.id, county: row.county, town: row.town, sect: row.sect, landno: row.landno, farmer: row.farmer, note: row.note, status: "fail", msg: "", sectUsed: row.sect };
+  const ln = landno8(row.landno);
+  if (!ln) { out.msg = "地號格式無法辨識"; return out; }
+  const ck = "nlsc:" + [norm(row.county), norm(row.town), norm(row.sect), ln].join("_");
+  const cached = await kvGet(ck);
+  if (cached) return Object.assign(cached, { id: row.id, farmer: row.farmer, note: row.note });
+  const cc = await countyCode(row.county), tc = cc && await townCode(cc, row.town);
+  if (!tc) { out.msg = "縣市或鄉鎮市區名稱查不到"; return out; }
+  const cands = await sectionCandidates(cc, tc, row.sect);
+  if (!cands.length) { out.msg = "地段名稱查不到"; return out; }
+  let found = false;
+  for (const [name, sect, office] of cands) {
+    let p;
+    try { p = await queryParcel({ office, sect, landno: ln }); } catch (e) { out.msg = "查詢失敗：" + e.message; continue; }
+    if (!p) continue;
+    found = true;
+    Object.assign(out, { status: "bbox", center: [p.cy, p.cx], bbox: [p.ly, p.lx, p.ry, p.rx], msg: "" });
+    if (name !== norm(row.sect)) { out.sectUsed = name; out.msg = "地段已修正：清單為「" + row.sect + "」，實際登記在「" + name + "」"; }
+    const tints = await queryTints(office, sect, ln);
+    const rings = tints ? tintsToRings(tints) : [];
+    if (rings.length) Object.assign(out, { status: "ok", rings });
+    else out.msg = (out.msg ? out.msg + "；" : "") + "宗界圖取得失敗，以外框代替";
+    break;
+  }
+  if (!found && !out.msg) out.msg = "地號查詢無資料（已試過同母段的各小段）";
+  if (out.status !== "fail") await kvSet(ck, out);
+  return out;
+}
+
+/* ---------- Excel 讀取（耕地匯入檔） ----------
+   手寫解 zip（大小以中央目錄為準）＋DecompressionStream 解壓，只讀第一個工作表。 */
+async function unzipEntries(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder();
+  let e = buf.byteLength - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("不是有效的 xlsx 檔");
+  const n = dv.getUint16(e + 10, true); let o = dv.getUint32(e + 16, true);
+  const files = {};
+  for (let i = 0; i < n; i++) {
+    const method = dv.getUint16(o + 10, true), csize = dv.getUint32(o + 20, true);
+    const nl = dv.getUint16(o + 28, true), el = dv.getUint16(o + 30, true), cl = dv.getUint16(o + 32, true), lo = dv.getUint32(o + 42, true);
+    const name = dec.decode(u8.subarray(o + 46, o + 46 + nl));
+    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+    files[name] = { method, data: u8.subarray(start, start + csize) };
+    o += 46 + nl + el + cl;
+  }
+  return async (name) => {
+    const f = files[name]; if (!f) return null;
+    if (f.method === 0) return dec.decode(f.data);
+    const s = new Blob([f.data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return await new Response(s).text();
+  };
+}
+async function readXlsx(file) {
+  const get = await unzipEntries(await file.arrayBuffer());
+  const P2 = (s) => new DOMParser().parseFromString(s, "application/xml");
+  const ss = [], sst = await get("xl/sharedStrings.xml");
+  if (sst) for (const si of P2(sst).getElementsByTagName("si")) ss.push([...si.getElementsByTagName("t")].map((x) => x.textContent).join(""));
+  // 第一個工作表的路徑：workbook.xml 的第一個 sheet → rels
+  let path = "xl/worksheets/sheet1.xml";
+  const wb = await get("xl/workbook.xml"), rels = await get("xl/_rels/workbook.xml.rels");
+  if (wb && rels) {
+    const sh = P2(wb).getElementsByTagName("sheet")[0];
+    const rid = sh && (sh.getAttribute("r:id") || sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"));
+    const rel = [...P2(rels).getElementsByTagName("Relationship")].find((r) => r.getAttribute("Id") === rid);
+    if (rel) { const tg = rel.getAttribute("Target"); path = tg.startsWith("/") ? tg.slice(1) : "xl/" + tg.replace(/^\.\//, ""); }
+  }
+  const xml = await get(path);
+  if (!xml) throw new Error("找不到工作表");
+  const rows = [];
+  for (const r of P2(xml).getElementsByTagName("row")) {
+    const row = [];
+    for (const c of r.getElementsByTagName("c")) {
+      const ref = c.getAttribute("r") || "", col = ref.replace(/\d+/g, "");
+      let ci = 0; for (const ch of col) ci = ci * 26 + ch.charCodeAt(0) - 64;
+      const tp = c.getAttribute("t"), v = c.getElementsByTagName("v")[0];
+      let val = null;
+      if (tp === "s") val = v ? ss[+v.textContent] : null;
+      else if (tp === "inlineStr") val = [...c.getElementsByTagName("t")].map((x) => x.textContent).join("");
+      else if (v) val = tp === "str" || tp === "b" || isNaN(+v.textContent) ? v.textContent : +v.textContent;
+      row[(ci || row.length + 1) - 1] = val;
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+const XCOLS = { county: ["縣市"], town: ["鄉鎮市區", "鄉鎮區", "地區", "行政區"], sect: ["地段"], landno: ["地號"], farmer: ["農民名稱", "經營者", "驗證戶"], note: ["備註"] };
+function rowsFromSheet(aoa) {
+  const head = (aoa[0] || []).map((h) => norm(h));
+  const idx = {};
+  for (const k in XCOLS) for (const n of XCOLS[k]) if (head.includes(n)) { idx[k] = head.indexOf(n); break; }
+  const miss = ["county", "town", "sect", "landno"].filter((k) => !(k in idx)).map((k) => XCOLS[k][0]);
+  if (miss.length) throw new Error("Excel 缺少欄位：" + miss.join("、") + "（第一列必須是標題）");
+  const rows = [], seen = new Set();
+  for (const r of aoa.slice(1)) {
+    const get = (k) => (k in idx && r[idx[k]] != null ? String(r[idx[k]]).trim() : "");
+    if (!(get("sect") && get("landno"))) continue;
+    const key = [norm(get("county")), norm(get("town")), norm(get("sect")), landno8(get("landno"))].join("|");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ id: "p" + (rows.length + 1), county: get("county"), town: get("town"), sect: get("sect"), landno: get("landno"), farmer: get("farmer"), note: get("note") });
+  }
+  return rows;
+}
+async function pkgFromXlsx(file) {
+  busy("讀取 Excel…");
+  const rows = rowsFromSheet(await readXlsx(file));
+  if (!rows.length) throw new Error("Excel 裡沒有地段地號資料");
+  let wake = null; try { wake = await navigator.wakeLock.request("screen"); } catch (e) {}
+  const results = new Array(rows.length); let done = 0, next = 0;
+  const t0 = Date.now();
+  busy("查詢宗界 0 / " + rows.length + "…");
+  async function worker() {
+    while (next < rows.length) {
+      const i = next++;
+      try { results[i] = await resolveRow(rows[i]); }
+      catch (e) { results[i] = Object.assign({}, rows[i], { status: "fail", msg: "程式錯誤：" + e.message, sectUsed: rows[i].sect }); }
+      done++;
+      busy("查詢宗界 " + done + " / " + rows.length + "…（請保持畫面開啟）");
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  if (wake) wake.release().catch(() => {});
+  const n = { ok: 0, bbox: 0, fail: 0 }; results.forEach((r) => n[r.status]++);
+  const fixed = results.filter((r) => r.msg.includes("地段已修正")).length;
+  busy("");
+  alert("查詢完成（" + Math.round((Date.now() - t0) / 1000) + " 秒）：\n成功 " + n.ok + " 筆、只有外框 " + n.bbox + " 筆、失敗 " + n.fail + " 筆\n地段自動修正 " + fixed + " 筆\n\n失敗與修正的筆數可在巡查清單看到說明。");
+  return { type: "patrol-package", version: 1, created: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19), source: file.name, parcels: results };
+}
+
+/* ---------- 現場新增土地 ----------
+   點地圖 → 轉接站以座標查地號 → 查宗界 → 預覽確認後加入巡查包（存回 kv，重開仍在）。 */
+let addMode = false, addCand = null, addLayer = null;
+function addTip(s) { $("addTip").innerHTML = s; }
+function addClearPreview() { if (addLayer) { map.removeLayer(addLayer); addLayer = null; } addCand = null; $("addOk").disabled = true; }
+$("fabAdd").onclick = () => {
+  if (kind === "pond") { toast("魚塭巡查包不支援現場新增土地"); return; }
+  if (addMode) { endAdd(); return; }
+  addMode = true; closeSheet();
+  document.body.classList.add("addm"); $("fabAdd").classList.add("on");
+  addTip("在地圖上<b>點一下要新增的土地</b>，會自動查出地號與宗界。");
+};
+function endAdd() { addMode = false; addClearPreview(); document.body.classList.remove("addm"); $("fabAdd").classList.remove("on"); }
+$("addCancel").onclick = endAdd;
+let addSeq = 0;
+async function addPick(ll) {
+  const seq = ++addSeq;
+  addClearPreview();
+  addTip("查詢中…");
+  try {
+    const x = ll.lng.toFixed(7), y = ll.lat.toFixed(7);
+    const j = JSON.parse(await relay({ flag: 1, x, y }));
+    const it = (Array.isArray(j) ? j : [j]).find((o) => o && "cx" in o);
+    if (seq !== addSeq) return;
+    if (!it) { addTip("這個位置查不到地號（可能是道路、水路或未登記土地），請點別的地方。"); return; }
+    const sectName = new TextDecoder().decode(Uint8Array.from(atob(it.sectStr), (c) => c.charCodeAt(0)));
+    const lnTxt = it.landno.slice(0, 4) + "-" + it.landno.slice(4);
+    const dup = P.find((p) => norm(p.sectUsed || p.sect) === norm(sectName) && landno8(p.landno) === it.landno);
+    if (dup) { endAdd(); focusParcel(dup.id); openSheet(dup.id); toast("這筆已經在巡查清單裡"); return; }
+    let county = "", town = "";
+    try {
+      const doc = new DOMParser().parseFromString(await (await fetch(NLSC_API + "TownVillagePointQuery/" + x + "/" + y)).text(), "application/xml");
+      county = (doc.getElementsByTagName("ctyName")[0] || {}).textContent || "";
+      town = (doc.getElementsByTagName("townName")[0] || {}).textContent || "";
+    } catch (e) {}
+    addTip("查到 <b>" + esc(sectName + " " + lnTxt) + "</b>，正在取得宗界…");
+    const tints = await queryTints(it.office, it.sect, it.landno);
+    if (seq !== addSeq) return;
+    const rings = tints ? tintsToRings(tints) : [];
+    addCand = { county, town, sect: sectName, sectUsed: sectName, landno: lnTxt, farmer: "", note: "現場新增",
+      status: rings.length ? "ok" : "bbox", msg: rings.length ? "" : "宗界圖取得失敗，以外框代替",
+      center: [it.cy, it.cx], bbox: [it.ly, it.lx, it.ry, it.rx], rings: rings.length ? rings : undefined };
+    addLayer = (rings.length ? L.polygon(rings) : L.rectangle([[it.ly, it.lx], [it.ry, it.rx]]))
+      .setStyle({ color: "#FB8C00", weight: 4, fillColor: "#FB8C00", fillOpacity: 0.25, dashArray: rings.length ? null : "6 6" }).addTo(map);
+    addTip("<b>" + esc(county + town + "　" + sectName + " " + lnTxt) + "</b>" + (rings.length ? "" : "（宗界圖取得失敗，以外框代替）") + "<br>確認是這一筆就按「加入巡查」，不是的話點別的地方。");
+    $("addOk").disabled = false;
+  } catch (e) { if (seq === addSeq) addTip("查詢失敗：" + esc(e.message) + "。請確認網路後再點一次。"); }
+}
+$("addOk").onclick = async () => {
+  if (!addCand) return;
+  const p = Object.assign({ id: "t" + Date.now() }, addCand);
+  const pkg = (await kvGet("pkg")) || { type: "patrol-package", version: 1, kind: "land", created: new Date().toISOString().slice(0, 19), source: "現場新增", parcels: [] };
+  pkg.parcels.push(p);
+  await kvSet("pkg", pkg);
+  await kvSet("order", order.concat([p.id]));
+  endAdd();
+  await load();
+  focusParcel(p.id); openSheet(p.id);
+  toast("已加入：" + label(p));
 };
 
 /* ---------- Excel 匯出 ----------
