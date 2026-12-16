@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#6CB000">
-<title>田間巡查 v0.8</title>
+<title>田間巡查 v0.9</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -951,7 +951,7 @@ body.adj .bottombar,body.adj #progress{display:none}
 </script>
 <script>
 "use strict";
-const VER = "田間巡查 v0.8";
+const VER = "田間巡查 v0.9";
 const POND_URL = "https://scene.moa.gov.tw/portal/sharing/servers/d33f8ec3700c4a2cb520e1911cd59fa6/rest/services/Farm/FishPond/MapServer";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -1062,7 +1062,7 @@ function drawParcels() {
     else if (p.status === "bbox") s = L.rectangle([[p.bbox[0], p.bbox[1]], [p.bbox[2], p.bbox[3]]], Object.assign(styleOf(p.id), { dashArray: "6 6" }));
     else continue;
     s.bindTooltip(lblText(p), { permanent: true, direction: "center", className: lblClass(p.id), interactive: false });
-    s.on("click", () => openSheet(p.id));
+    s.on("click", (e) => openSheet(p.id, e.latlng));
     if (!isHidden(p.id)) s.addTo(parcelLayer);
     shapes[p.id] = s;
   }
@@ -1274,7 +1274,8 @@ function focusParcel(id) {
   const s = shapes[id];
   if (s) map.fitBounds(s.getBounds(), { padding: [40, 40], maxZoom: 18 });
 }
-async function openSheet(id) {
+async function openSheet(id, at) {
+  if (at) luAt[id] = at;
   sheetId = id;
   const p = byId[id], st = ST[id] || {};
   const photos = await photosOf(id);
@@ -1284,6 +1285,7 @@ async function openSheet(id) {
     + '<div class="sub">' + esc(p.county + p.town) + (n ? "　·　第 " + n + " 站" : "") + (p.note ? "　·　" + esc(p.note) : "") + (p.farmer ? "　·　" + esc(p.farmer) : "") + "</div>"
     + (p.pondNo ? '<div class="sub">' + esc(pondInfo(p)) + "</div>" : "")
     + (p.msg ? '<div class="fix">' + esc(p.msg) + "</div>" : "")
+    + (kind === "land" && p.status !== "fail" ? '<div class="sub" id="sLU">國土利用現況：' + (LU[id] ? esc(LU[id]) : "查詢中…") + "</div>" : "")
     + (batchOf[id] ? '<div class="sub">第 ' + batchOf[id].n + " 批" + (batchOf[id].hidden ? "（地圖上已隱藏）" : "") + "</div>" : "")
     + '<div class="stat">' + (st.visited ? "<b>已巡查</b>　" + fmtTime(st.at) + (st.lat ? "　" + esc(where(p, st)) : "") : "尚未巡查")
     + (me ? '<br><span style="color:var(--ink2);font-size:14px">目前：' + esc(where(p, me) || "無座標") + "（定位誤差 ±" + me.acc + " 公尺" + (me.adj ? "，已手動調整 " + me.adj + " 公尺" : "") + '）</span> <a href="#" id="sAdj" style="font-size:14px;color:#B35C00">定位不準？校正</a>' : "") + "</div>"
@@ -1304,13 +1306,29 @@ async function openSheet(id) {
     d.appendChild(x); th.appendChild(d);
   });
   $("sCam").onclick = () => openCam(id);
-  $("sPick").onclick = () => $("fPick").click();
+  $("sPick").onclick = () => { localStorage.setItem(PICK_KEY, JSON.stringify({ id, t: Date.now() })); $("fPick").click(); };
   $("sDone").onclick = () => toggleDone(id);
   $("sNav").onclick = () => navTo(p);
   if ($("sAdj")) $("sAdj").onclick = (e) => { e.preventDefault(); startAdj(); };
   if ($("sNext")) $("sNext").onclick = () => { setNext(id); openSheet(id); toast("已設為下一站"); };
   $("sNote").onchange = (e) => saveState(id, { note: e.target.value });
   $("sheet").classList.add("on");
+  if ($("sLU") && !LU[id]) landUse(id);
+}
+/* 國土利用現況調查：國土測繪中心 LandUsePointQuery（允許跨網域，不經轉接站）。
+   以點選宗地的位置查詢；從清單或搜尋打開時用宗地中心點。一塊地可能有多種使用，只顯示該點的結果。 */
+const LU = {}, luAt = {};
+async function landUse(id) {
+  const p = byId[id], ll = luAt[id] || (p.center ? { lat: p.center[0], lng: p.center[1] } : null);
+  if (!ll) return;
+  let s;
+  try {
+    const doc = new DOMParser().parseFromString(await (await fetch(NLSC_API + "LandUsePointQuery/" + ll.lng.toFixed(7) + "/" + ll.lat.toFixed(7))).text(), "application/xml");
+    const g = (k) => ((doc.getElementsByTagName(k)[0] || {}).textContent || "").trim();
+    s = g("NAME") ? g("NAME") + (g("Lname_C2") && g("Lname_C2") !== g("NAME") ? "（" + g("Lname_C2") + "）" : "") + (g("YEAR") ? "　民國 " + g("YEAR") + " 年" + (g("LMONTH") ? " " + g("LMONTH") + " 月" : "") + "調查" : "") : "查無資料";
+    LU[id] = s;
+  } catch (e) { s = "查詢失敗（請確認網路）"; }
+  if (sheetId === id && $("sLU")) $("sLU").textContent = "國土利用現況：" + s;
 }
 function closeSheet() { $("sheet").classList.remove("on"); sheetId = null; }
 map.on("click", (e) => { if (addMode) addPick(e.latlng); else closeSheet(); });
@@ -1329,7 +1347,13 @@ async function toggleDone(id) {
   pickNext(); refreshAll(); openSheet(id);
 }
 async function markDone(id) {
-  // 記下標記當下的 GPS，作為到場證明
+  // 記下標記當下的 GPS，作為到場證明。之前標記過又取消的，可選擇恢復原本的到場紀錄
+  const prev = ST[id] || {};
+  if (prev.at && prev.lat && confirm("這筆之前在 " + fmtTime(prev.at) + " 標記過（有到場定位）。\n\n按「確定」恢復原本的時間與定位；按「取消」改用現在的時間與定位。")) {
+    await saveState(id, { visited: true });
+    toast("已恢復原本的到場紀錄：" + label(byId[id]));
+    return;
+  }
   await saveState(id, { visited: true, at: Date.now(), lat: me ? me.lat : null, lng: me ? me.lng : null, acc: me ? me.acc : null });
   toast("已標記：" + label(byId[id]));
 }
@@ -1346,24 +1370,31 @@ async function shrink(file) {
   c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
   return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.82));
 }
-async function addPhotos(files) {
-  const id = sheetId; if (!id || !files.length) return;
-  busy("儲存照片…");
-  try {
-    for (const f of files) {
-      const blob = await shrink(f);
+async function addPhotos(files, pid) {
+  const id = pid && byId[pid] ? pid : sheetId; if (!id || !files.length) return;
+  let ok = 0; const bad = [];
+  for (let i = 0; i < files.length; i++) {
+    busy("儲存照片 " + (i + 1) + " / " + files.length + "…");
+    try {
+      const blob = await shrink(files[i]);
       await tx("photos", "readwrite", (s) => s.add({ pid: id, blob, at: Date.now(), lat: me ? me.lat : null, lng: me ? me.lng : null }));
-      PH[id] = (PH[id] || 0) + 1;
-    }
-    // 拍了照就等於到過現場：自動標記已巡查
-    if (!isDone(id)) { await markDone(id); pickNext(); refreshAll(); }
-    toast("已存 " + files.length + " 張照片到 " + label(byId[id]));
-  } catch (e) { toast("照片儲存失敗：" + e.message, 5000); }
+      PH[id] = (PH[id] || 0) + 1; ok++;
+    } catch (e) { bad.push((files[i].name || "第 " + (i + 1) + " 張") + "：" + (e.name || "") + " " + (e.message || "")); }
+  }
   busy("");
+  // 拍了照就等於到過現場：自動標記已巡查
+  if (ok && !isDone(id)) { await markDone(id); pickNext(); refreshAll(); }
+  if (bad.length) alert("有 " + bad.length + " 張照片無法加入（已存 " + ok + " 張）：\n" + bad.join("\n") + "\n\n若是 HEIC 格式，請把手機相機的「高效率相片」關掉後再拍。");
+  else toast("已存 " + ok + " 張照片到 " + label(byId[id]));
   openSheet(id);
 }
 $("fCam").onchange = (e) => { addPhotos([...e.target.files]); e.target.value = ""; };
-$("fPick").onchange = (e) => { addPhotos([...e.target.files]); e.target.value = ""; };
+// 選照片期間 Android 可能把網頁關掉（尤其剛用過手機相機、記憶體吃緊時），回來網頁重載、選的照片接不到。
+// 先記下要加到哪一筆：正常回來用它；重載後看到這筆紀錄就提示重選。
+const PICK_KEY = "patrolPick";
+function takePick() { let v = null; try { v = JSON.parse(localStorage.getItem(PICK_KEY)); } catch (e) {} localStorage.removeItem(PICK_KEY); return v; }
+$("fPick").onchange = (e) => { const pk = takePick(); addPhotos([...e.target.files], pk && pk.id); e.target.value = ""; };
+$("fPick").addEventListener("cancel", takePick);
 
 /* ---------- 內建相機 ----------
    不呼叫系統相機：系統相機在前景時 Android 常把 Chrome 關掉，回來網頁重載，照片就接不回來
@@ -2364,6 +2395,11 @@ async function load() {
   if (parcelLayer.getLayers().length) map.fitBounds(parcelLayer.getBounds(), { padding: [30, 30], animate: false });
   else toast("請先到右上角「設定與匯出」匯入巡查包", 4000);
   startGPS();
+  const pk = takePick();
+  if (pk && byId[pk.id] && Date.now() - pk.t < 15 * 60000) {
+    focusParcel(pk.id); openSheet(pk.id);
+    alert("剛才選照片時，手機系統把巡查網頁關掉重開了，照片沒有加進來（巡查紀錄都還在）。\n\n請再按一次「從相簿選」。如果一直發生，先把其他程式（尤其相機）關掉再選，或一次少選幾張。");
+  }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   // 網址版（https）註冊離線快取；file:// 直接開時不支援
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
